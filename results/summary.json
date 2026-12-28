@@ -1,0 +1,14 @@
+{
+  "unique_rows": 448,
+  "normal": 261,
+  "attack": 187,
+  "fastest_top_model": "Decision Tree",
+  "deployed_model": "Random Forest",
+  "top_features": [
+    "avg_pkt_size",
+    "syn_count",
+    "syn_ack_ratio",
+    "distinct_src_ports",
+    "pkts_per_sec"
+  ]
+}

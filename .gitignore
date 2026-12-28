@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+
+# recorded traffic (big) and local run logs
+captures/
+*.pcap
+runs/
+
+# secrets
+.env

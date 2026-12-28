@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stopping DoS Attacks with Machine Learning</title>
+<style>
+:root{
+  --font:"Bahnschrift","DIN Alternate","Avenir Next Condensed","Segoe UI",sans-serif;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,monospace;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#2F4BF5}
+body{font-family:var(--font);cursor:default;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+
+/* The stage is always 1600 x 900, then scaled to the screen */
+#stage{position:fixed;left:50%;top:50%;width:1600px;height:900px;margin:-450px 0 0 -800px;transform:scale(var(--s,1));color:var(--ink,#fff);transition:color .25s var(--inkd,0s)}
+.slide{position:absolute;inset:0;visibility:hidden;opacity:0;transition:opacity .25s,visibility 0s .25s}
+.slide.on{visibility:visible;opacity:1;transition:opacity .01s}
+.abs,.at{position:absolute}
+.at{left:0;top:0;width:0;height:0}
+.at>div{position:absolute;translate:-50% 0;text-align:center;width:max-content}
+
+h1,h2{font-weight:700;font-stretch:75%;letter-spacing:-.012em;line-height:.93;text-wrap:balance}
+.at.up>div{bottom:0}
+h1{font-size:126px}
+h2{font-size:108px}
+p{font-size:38px;line-height:1.28;font-weight:400;font-stretch:92%;text-wrap:pretty}
+b{font-weight:700}
+.small{font-size:26px}
+
+/* Title letters fall in like blocks and bounce once */
+.w{display:inline-block;white-space:nowrap}
+.c{display:inline-block;opacity:0;transform:translateY(-420px) rotate(var(--r))}
+.on .c{animation:drop .78s linear var(--d) both}
+@keyframes drop{
+  0%{opacity:0;transform:translateY(-420px) rotate(var(--r));animation-timing-function:cubic-bezier(.5,0,.9,.6)}
+  12%{opacity:1}
+  58%{transform:none;animation-timing-function:cubic-bezier(.2,.6,.4,1)}
+  74%{transform:translateY(-22px) rotate(calc(var(--r)*-.12));animation-timing-function:cubic-bezier(.6,0,.8,.4)}
+  90%{transform:none}
+  100%{opacity:1;transform:none}
+}
+.in{opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(-26px)}
+.on .in{opacity:1;clip-path:inset(-20% -20% -20% -20%);transform:none;transition:transform .7s var(--ease) var(--d,.5s),clip-path .7s var(--ease) var(--d,.5s),opacity .3s linear var(--d,.5s)}
+
+.lab b{display:block;font-size:46px;font-stretch:75%;line-height:1}
+.lab span{display:block;font-size:28px;line-height:1.2;margin-top:8px;font-stretch:92%}
+.big{font-size:140px;font-weight:700;font-stretch:75%;line-height:.9;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+
+#s2 .lab b{font-size:54px}
+#s2 .lab span{font-size:34px;line-height:1.1;margin-top:6px}
+
+.names{font-size:34px;line-height:1.42}
+
+#term{left:800px;top:76px;width:700px;height:224px;background:#0A0D2B;color:#B8C2FF;border-radius:10px;padding:22px 26px;font-family:var(--mono);font-size:21px;line-height:36px;white-space:pre;overflow:hidden}
+#term .ok{color:#6FF0AE}#term .al{color:#FF7A74;font-weight:700}
+#s8 .mark{opacity:0;transition:opacity .4s}#s8 .mark.show{opacity:1}
+
+.facts{left:100px;right:100px;top:672px;display:grid;grid-template-columns:repeat(5,1fr);column-gap:28px}
+.fact{opacity:.62;transition:opacity .4s}
+.fact.now{opacity:1}
+.fact b{display:block;font-size:50px;font-stretch:75%;line-height:1}
+.fact span{display:block;font-size:27px;line-height:1.18;margin-top:8px;font-stretch:92%}
+
+/* Progress: a packet travels along the cable to the server */
+#bar{position:absolute;left:100px;right:100px;bottom:30px;height:24px;transition:right .8s var(--ease)}
+#bar.num{right:210px}
+#bar::before{content:"";position:absolute;left:0;right:0;top:11px;height:2px;background:currentColor;opacity:.45}
+#bar i{position:absolute;top:3px;width:18px;height:18px;background:currentColor;left:calc(var(--p)*(100% - 18px));transition:left 1.1s var(--ease)}
+#page{position:absolute;right:100px;bottom:26px;font-size:32px;line-height:1;font-weight:700;font-stretch:85%;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .5s}
+#page.num{opacity:1}
+#hint{position:absolute;right:100px;bottom:74px;font-size:22px;opacity:.8;transition:opacity .5s}
+
+@media (prefers-reduced-motion:reduce){
+  .c{transform:none}.on .c{animation:none;opacity:1;transition:opacity .3s}
+  .in{transform:none;clip-path:none}
+}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<main id="stage">
+
+  <section class="slide" id="s1">
+    <div class="abs" style="left:100px;top:96px;width:760px">
+      <h1 class="t">Stopping DoS attacks with machine learning</h1>
+      <p class="in" style="--d:.75s;margin-top:28px;width:640px;font-size:42px;line-height:1.2">A system that detects and blocks SYN floods in real time.</p>
+      <p class="in" style="--d:.95s;margin-top:36px;font-size:28px;line-height:1.4"><b style="font-size:36px">AnKy</b><br>Python project, 2026–2027</p>
+    </div>
+  </section>
+
+  <section class="slide" id="s2">
+    <h2 class="t abs" style="left:100px;top:80px">Outline</h2>
+    <div class="at" data-at="-6,0,1.2"><div class="lab in" style="--d:.5s"><b>1</b><span>The threat</span></div></div>
+    <div class="at" data-at="-3,0,1.2"><div class="lab in" style="--d:.6s"><b>2</b><span>Our idea</span></div></div>
+    <div class="at" data-at="0,0,1.2"><div class="lab in" style="--d:.7s"><b>3</b><span>Our dataset</span></div></div>
+    <div class="at" data-at="3,0,1.2"><div class="lab in" style="--d:.8s"><b>4</b><span>Seven models</span></div></div>
+    <div class="at" data-at="6,0,1.2"><div class="lab in" style="--d:.9s"><b>5</b><span>Detect and block</span></div></div>
+  </section>
+
+  <section class="slide" id="s3">
+    <div class="abs" style="left:100px;top:150px;width:590px">
+      <h2 class="t">What is a SYN flood?</h2>
+      <p class="in" style="--d:.7s;margin-top:40px">The attacker sends thousands of connection requests and never finishes them.</p>
+      <p class="in" style="--d:.9s;margin-top:24px">The server keeps a place open for each one.</p>
+      <p class="in" style="--d:1.1s;margin-top:24px"><b>Soon there is no place left for real users.</b></p>
+    </div>
+  </section>
+
+  <section class="slide" id="s4">
+    <h2 class="t abs" style="left:100px;top:80px;width:1400px">Teach a model to spot the attack</h2>
+    <div class="at" data-at="-5.8,0,1.5"><div class="lab in" style="--d:.6s"><b>Capture</b><span>live traffic</span></div></div>
+    <div class="at" data-at="-2.9,0,1.5"><div class="lab in" style="--d:.7s"><b>Measure</b><span>13 values per second</span></div></div>
+    <div class="at" data-at="0,0,1.5"><div class="lab in" style="--d:.8s"><b>Decide</b><span>normal or attack</span></div></div>
+    <div class="at" data-at="2.9,0,1.5"><div class="lab in" style="--d:.9s"><b>Alert</b><span>detection (IDS)</span></div></div>
+    <div class="at" data-at="5.8,0,1.5"><div class="lab in" style="--d:1s"><b>Block</b><span>prevention (IPS)</span></div></div>
+    <p class="abs in small" style="left:100px;top:790px;--d:1.2s">Tested in an isolated Kali Linux lab. Nothing leaves the machine.</p>
+  </section>
+
+  <section class="slide" id="s5">
+    <div class="abs" style="left:100px;top:150px;width:600px">
+      <h2 class="t">We made our own dataset</h2>
+      <p class="in" style="--d:.7s;margin-top:40px">Each cube is one second of traffic we recorded. There are <b>882</b>.</p>
+      <p class="in" style="--d:.9s;margin-top:24px">Every second has 13 measurements and a label: normal or attack.</p>
+      <p class="in small" style="--d:1.1s;margin-top:40px">Normal: browsing, bursts, idle time.<br>Attack: SYN floods made with hping3.</p>
+    </div>
+    <div class="at up" data-at="-2.3,4.25,-1"><div class="lab in" style="--d:1.5s"><b data-n="599" style="font-size:84px">599</b><span style="font-size:34px;margin-top:0">normal</span></div></div>
+    <div class="at up" data-at="2.3,2.25,-1"><div class="lab in" style="--d:1.6s"><b data-n="283" style="font-size:84px">283</b><span style="font-size:34px;margin-top:0">attack</span></div></div>
+  </section>
+
+  <section class="slide" id="s6">
+    <div class="abs" style="left:100px;top:130px;width:640px">
+      <h2 class="t">Seven models, same score</h2>
+      <p class="in" style="--d:.7s;margin-top:38px">All seven get <b>100%</b> on test data they had never seen.</p>
+      <p class="in names" style="--d:.9s;margin-top:22px">KNN, SVM, XGBoost, Naive Bayes, Decision Tree, Logistic Regression, Random Forest</p>
+      <p class="in" style="--d:1.1s;margin-top:34px"><b>We kept Random Forest.</b> 200 small trees vote, and it decides in 0.05 ms.</p>
+    </div>
+  </section>
+
+  <section class="slide" id="s7">
+    <div class="abs" style="left:100px;top:120px;width:540px">
+      <h2 class="t">Why not a simple limit?</h2>
+      <p class="in" style="--d:.7s;margin-top:38px">Rule: alert above 635 packets per second. It <b>misses 4 attacks</b>, the slow ones.</p>
+      <p class="in" style="--d:.95s;margin-top:26px">Our model also compares SYN and ACK packets. It <b>misses 1</b>, with 1 false alarm.</p>
+      <p class="in small" style="--d:1.2s;margin-top:40px;width:470px">Each cube is a real second from our dataset (448 unique, 5-fold cross-validation).</p>
+    </div>
+    <div class="at up" data-at="-1.7,5.15,-2"><div class="lab in" style="--d:1.5s"><b style="font-size:36px">635 packets/s</b></div></div>
+    <div class="at up" data-at="-3.15,3.5,0"><div class="lab in" style="--d:1.7s"><b style="font-size:36px">Slow attack</b></div></div>
+    <div class="at" data-at="-2.9,0,2.1"><div class="lab in" style="--d:1.4s"><b style="font-size:36px">Normal</b></div></div>
+    <div class="at" data-at="1.6,0,2.1"><div class="lab in" style="--d:1.4s"><span style="margin-top:4px">more packets per second</span></div></div>
+  </section>
+
+  <section class="slide" id="s8">
+    <h2 class="t abs" style="left:100px;top:80px;width:560px">It sees the attack live</h2>
+    <div class="abs in" id="term" style="--d:.6s"></div>
+    <div class="at" data-at="-6.05,0,.7"><div class="lab mark" data-k="1"><b style="font-size:36px">Normal</b></div></div>
+    <div class="at up" data-at="-.13,3.65,-.4"><div class="lab mark" data-k="11"><b style="font-size:36px">10,265 packets/s</b></div></div>
+    <div class="at up" data-at="4.05,1.55,-.4"><div class="lab mark" data-k="21"><b style="font-size:36px">1,726 fake addresses</b></div></div>
+    <p class="abs in small" style="left:100px;top:790px;--d:.9s">One column is one second, taken from our real log.</p>
+  </section>
+
+  <section class="slide" id="s9">
+    <div class="abs" style="left:100px;top:110px;width:670px">
+      <h2 class="t">Then it blocks the attacker</h2>
+      <div class="in" style="--d:2.7s;margin-top:44px"><div class="big" data-n="23209" data-wait="2700" data-dur="5200">23,209</div><p style="margin-top:6px">attack packets dropped</p></div>
+      <p class="in" style="--d:3.3s;margin-top:32px"><b>Real users still get in</b> (HTTP 200).</p>
+      <p class="in small" style="--d:3.6s;margin-top:30px">Blocked in the same second as the alert.<br>The block ends by itself after 25 s.</p>
+    </div>
+  </section>
+
+  <section class="slide" id="s10">
+    <h2 class="t abs" style="left:100px;top:80px">It works</h2>
+    <div class="facts abs in" style="--d:.6s">
+      <div class="fact"><b>882</b><span>seconds of our own traffic</span></div>
+      <div class="fact"><b>7</b><span>models trained and compared</span></div>
+      <div class="fact"><b>0.05 ms</b><span>to decide on one second</span></div>
+      <div class="fact"><b>1,726</b><span>fake addresses caught in one second</span></div>
+      <div class="fact"><b>23,209</b><span>packets blocked, service still up</span></div>
+    </div>
+  </section>
+
+  <section class="slide" id="s11">
+    <h2 class="t abs" style="left:100px;top:80px">What comes next</h2>
+    <p class="abs in" style="left:100px;top:206px;width:900px;--d:.6s">Today it stops one attack. We want it to stop more.</p>
+    <div class="at" data-at="-4.8,0,1.6"><div class="lab in" style="--d:.8s"><b>More attacks</b><span>UDP flood, HTTP flood, port scan</span></div></div>
+    <div class="at" data-at="0,0,1.6"><div class="lab in" style="--d:.95s"><b>Unknown attacks</b><span>with unsupervised models</span></div></div>
+    <div class="at" data-at="4.8,0,1.6"><div class="lab in" style="--d:1.1s"><b>A fair comparison</b><span>public dataset, and Suricata</span></div></div>
+  </section>
+
+  <section class="slide" id="s12">
+    <div class="abs" style="left:100px;top:210px;width:700px">
+      <h1 class="t" style="font-size:146px;white-space:nowrap">Thank you!</h1>
+      <p class="in" style="--d:.7s;font-size:60px;margin-top:30px">Any questions?</p>
+      <p class="in" style="--d:1s;margin-top:64px;width:520px">ACK: the reply that a SYN flood never sends.</p>
+      <p class="in small" style="--d:1.2s;margin-top:44px">AnKy</p>
+    </div>
+  </section>
+
+  <div id="bar" style="--p:0"><i></i></div>
+  <div id="page" aria-hidden="true"></div>
+  <div id="hint">Arrow keys to move, F for full screen</div>
+</main>
+
+<script>
+"use strict";
+/* ============ TOOLS ============ */
+const TAU = Math.PI * 2, RAD = Math.PI / 180;
+let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+const rr = (a, b) => a + (b - a) * rnd(), clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x), mix = (a, b, t) => a + (b - a) * t;
+const sst = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const io = (x) => (x < .5 ? 16 * x ** 5 : 1 - (-2 * x + 2) ** 5 / 2), cub = (x) => (x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+const land = (x) => (x < .62 ? (x / .62) ** 2 : x < .84 ? 1 - .07 * (1 - ((x - .73) / .11) ** 2) : x < .96 ? 1 - .015 * (1 - ((x - .9) / .06) ** 2) : 1); // fall, then two small bounces
+const back = (x) => 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2;
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+const reduce = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
+
+/* ============ COLOURS ============
+   White = normal traffic, red = attack, green = our protection, dark blue = machines */
+const C = { n: "#FFFFFF", a: "#FF2A26", k: "#262E78", k2: "#0B0E30", k3: "#4A56BE", g: "#14B86C", g2: "#0D9357", g3: "#4FDC92", y: "#FFB21E", v: "#8E5BFF", u: "#A7B4FF", w: "#8A4B2E", pl: "#D5DEFF" };
+for (const q in C) C[q] = lin(C[q]);
+const TH = {
+  blue: { bg: "#2F4BF5", ink: "#FFFFFF" }, ice: { bg: "#C9D6FF", ink: "#12174A" }, navy: { bg: "#1A2160", ink: "#FFFFFF" },
+  coral: { bg: "#FF9A86", ink: "#2A0714" }, mint: { bg: "#8CEBB6", ink: "#062B1D" },
+};
+for (const q in TH) TH[q].l = lin(TH[q].bg);
+
+/* ============ SCENE KIT ============
+   A scene is a list of cubes. One cube = 12 numbers: position, size, 2 rotations, colour, glow */
+const MAXN = 9000, LIVE = 1900, F = 12;
+let list, G0;
+function group(x, y, z, ry, fn) { const o = G0; G0 = [x, y, z, ry]; fn(); G0 = o; }
+function add(x, y, z, s, c, o = {}) {
+  const [gx, gy, gz, gr] = G0, cs = Math.cos(gr), sn = Math.sin(gr), S = typeof s === "number" ? [s, s, s] : s, k = C[c];
+  list.push([x * cs + z * sn + gx, y + gy, -x * sn + z * cs + gz, S[0], S[1], S[2], o.rx || 0, (o.ry || 0) + gr, k[0], k[1], k[2], o.glow || 0]);
+  return list.length - 1;
+}
+const setC = (T, i, c, glow) => { const k = C[c], j = i * F; T[j + 8] = k[0]; T[j + 9] = k[1]; T[j + 10] = k[2]; if (glow !== undefined) T[j + 11] = glow; };
+const mixC = (T, i, c, t) => { const k = C[c], j = i * F; T[j + 8] = mix(T[j + 8], k[0], t); T[j + 9] = mix(T[j + 9], k[1], t); T[j + 10] = mix(T[j + 10], k[2], t); };
+
+/* ============ MODELS ============ */
+function server(W = 9, H = 15, D = 7, c = .23) {
+  const led = [], all = [];
+  for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) for (let k = 0; k < D; k++) {
+    if (i && j && k && i < W - 1 && j < H - 1 && k < D - 1) continue;
+    const front = k === D - 1, inside = front && i && i < W - 1 && j && j < H - 1, gap = inside && j % 3 === 0;
+    const x = (i - (W - 1) / 2) * c, y = (j + .5) * c, z = (k - (D - 1) / 2) * c - (gap ? c * .45 : 0);
+    if (inside && !gap && i >= W - 3) { led.push(add(x, y, z, c * .97, "g", { glow: .7 })); continue; }
+    all.push(add(x, y, z, c * .97, gap ? "k2" : inside ? "k3" : "k"));
+  }
+  return { led, all };
+}
+function tree(s, o = {}) {
+  const crown = [], c = .3 * s; for (let i = 0; i < 4; i++) add(0, (i + .5) * c, 0, c, "w");
+  const R = 3.3;
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) for (let k = -4; k <= 4; k++) {
+    const d = Math.hypot(i, j * .86, k) + (((i * 7 + j * 13 + k * 5) % 5 + 5) % 5) * .11; if (d > R || d < R - 1.25) continue;
+    crown.push(add(i * c, (j + 7.2) * c, k * c, c * .98, o.c || (j > 1 ? pick(["g3", "g3", "g"]) : j > -2 ? pick(["g", "g", "g3"]) : pick(["g2", "g"]))));
+  }
+  return crown;
+}
+const flat = (rows, map, c, y0, d = 2) => rows.forEach((r, j) => [...r].forEach((ch, i) => { if (map[ch]) for (let k = 0; k < d; k++) add((i - (r.length - 1) / 2) * c, y0 + (rows.length - 1 - j + .5) * c, (k - (d - 1) / 2) * c, c * .97, map[ch]); }));
+const SHIELD = ["ggggggggg", "gnngggggg", "gnngggggg", "ggggggggg", "ggggggggg", "ggggggggg", ".ggggggg.", ".ggggggg.", "..ggggg..", "...ggg...", "....g...."];
+const PIX = {
+  0: "11111100011000110001100011000111111", 1: "00100011000010000100001000010001110", 2: "11111000010000111111100001000011111", 3: "11111000010000101111000010000111111", 4: "10001100011000111111000010000100001", 5: "11111100001000011111000010000111111", 6: "11111100001000011111100011000111111", 7: "11111000010001100010001100010000100", 8: "11111100011000111111100011000111111", 9: "11111100011000111111000010000111111", A: "11111100011000111111100011000110001", C: "11111100011000010000100001000111111", K: "10011101101110011000111001011010011", m: "00000000001111110101101011010110101", s: "00000000001111110000111110000111111", "?": "11111100010000100111001000000000100",
+  ".": "0000001", ",": "0000011",
+};
+function word(txt, p, sub, col, x0 = 0, y0 = .5) { // letters made of small cubes
+  const w = [...txt].map((c) => (c === " " ? 2 : ".,".includes(c) ? 1 : 5)); let x = -(w.reduce((a, b) => a + b, 0) + txt.length - 1) / 2 * p; const e = p / sub, out = [];
+  [...txt].forEach((ch, n) => {
+    const g = PIX[ch], W = w[n];
+    if (g) for (let r = 0; r < 7; r++) for (let q = 0; q < W; q++) if (g[r * W + q] === "1") for (let a = 0; a < sub; a++) for (let b = 0; b < sub; b++) for (let d = 0; d < sub; d++)
+      out.push(add(x0 + x + (q * sub + a + .5) * e, y0 + ((6 - r) * sub + b + .5) * e, (d - (sub - 1) / 2) * e, e * .97, col));
+    x += (W + 1) * p;
+  });
+  return out;
+}
+const plinth = (w = 1.9) => { add(0, .14, 0, [w, .28, w], "pl"); add(0, .36, 0, [w * .86, .16, w * .86], "n"); };
+
+/* ============ MOVING PACKETS ============ */
+const GR = 15, live = [];
+function spawn(o) {
+  const b = { p: [0, 0, 0], v: [0, 0, 0], s: .3, c: "n", r: [0, 0], w: [0, 0], age: 0, ttl: 1e9, g: GR, glow: 0, sc: 0, bnc: .42, ...o };
+  if (live.length < LIVE) live.push(b); return b;
+}
+const toss = (b, to, T) => { b.v = [(to[0] - b.p[0]) / T, (to[1] - b.p[1] + .5 * b.g * T * T) / T, (to[2] - b.p[2]) / T]; b.eta = b.age + T; return b; };
+function stepLive(dt) {
+  for (let i = live.length - 1; i >= 0; i--) {
+    const b = live[i]; b.age += dt; if (b.age > b.ttl) b.die = 1;
+    if (b.die) { b.sc -= dt * 3.5; if (b.sc <= 0) { live[i] = live[live.length - 1]; live.pop(); continue; } } else b.sc = Math.min(1, b.sc + dt * 9);
+    if (b.rest) { const k = 1 - Math.exp(-dt * 18); for (let m = 0; m < 3; m++) b.p[m] += (b.rest[m] - b.p[m]) * k; b.r[0] *= 1 - k; b.r[1] *= 1 - k; if (b.f) b.f(b, dt); continue; }
+    b.v[1] -= b.g * dt; for (let m = 0; m < 3; m++) b.p[m] += b.v[m] * dt; b.r[0] += b.w[0] * dt; b.r[1] += b.w[1] * dt;
+    if (b.f) b.f(b, dt);
+    if (!b.rest && b.g && b.p[1] < b.s / 2 && b.v[1] < 0) { b.p[1] = b.s / 2; b.v[1] *= -b.bnc; b.v[0] *= .72; b.v[2] *= .72; b.w[0] *= .5; b.w[1] *= .5; if (b.v[1] < .9) { b.v[1] = 0; b.w = [0, 0]; b.r[0] = Math.round(b.r[0] / (TAU / 4)) * TAU / 4; } }
+  }
+}
+// Piles: each floor cell remembers its height, and cubes roll down to a lower neighbour
+let H = new Map(); const hk = (i, j) => i * 1000 + j, NB = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function settle(b, c, blocked) {
+  let i = Math.round(b.p[0] / c), j = Math.round(b.p[2] / c), guard = 0; while (blocked(i, j) && guard++ < 30) i++;
+  for (let n = 0; n < 14; n++) { const h = H.get(hk(i, j)) || 0, o = Math.floor(rnd() * 4); let moved = 0; for (let q = 0; q < 8; q++) { const [a, d] = NB[q < 4 ? (q + o) % 4 : q]; if (!blocked(i + a, j + d) && (H.get(hk(i + a, j + d)) || 0) <= h - 2) { i += a; j += d; moved = 1; break; } } if (!moved) break; }
+  const h = H.get(hk(i, j)) || 0; H.set(hk(i, j), h + 1); b.r[0] = (b.r[0] % (TAU / 4)); b.r[1] = (b.r[1] % (TAU / 4)); b.rest = [i * c, (h + .5) * c, j * c]; b.f = null;
+}
+const every = (o, k, rate, dt) => { o[k] = (o[k] || 0) + rate * dt; const n = Math.floor(o[k]); o[k] -= n; return n; };
+const blink = (T, led, t, c = "g") => { for (let q = 0; q < led.length; q++) { const on = Math.sin(t * (3 + (q * 7) % 5) + q * 2.4) > -.2; setC(T, led[q], on ? c : "k3", on ? .75 : 0); } };
+
+/* ============ REAL DATA ============ */
+const PTS = "77,0.1,0;235,0.13,0;465,0.11,0;62,0.1,0;294,0.1,0;2,0,0;332,0.11,0;345,0.12,0;232,0.1,0;215,0.15,0;375,0.11,0;358,0.11,0;335,0.13,0;95,0.07,0;148,0.1,0;222,0.1,0;201,0.16,0;111,0.1,0;254,0.15,0;126,0.11,0;163,0.1,0;385,0.16,0;352,0.11,0;118,0.08,0;212,0.15,0;340,0.14,0;91,0.17,0;319,0.11,0;50,0.1,0;75,0.1,0;76,0.1,0;74,0.1,0;223,0.1,0;309,0.12,0;224,0.1,0;149,0.1,0;344,0.11,0;185,0.1,0;150,0.1,0;267,0.11,0;344,0.12,0;403,0.11,0;296,0.12,0;233,0.13,0;75,0.1,0;202,0.15,0;621,0.12,0;380,0.13,0;247,0.09,0;258,0.1,0;373,0.12,0;285,0.14,0;99,0.11,0;163,0.1,0;365,0.1,0;88,0.1,0;225,0.1,0;438,0.11,0;68,0.07,0;256,0.12,0;341,0.11,0;283,0.12,0;134,0.1,0;454,0.15,0;532,0.12,0;245,0.1,0;458,0.13,0;294,0.1,0;249,0.13,0;220,0.1,0;535,0.11,0;221,0.1,0;112,0.1,0;192,0.16,0;92,0.14,0;234,0.14,0;310,0.11,0;100,0.1,0;246,0.12,0;204,0.15,0;185,0.1,0;78,0.1,0;326,0.14,0;177,0.12,0;110,0.06,0;352,0.11,0;26,0.1,0;181,0.17,0;90,0.15,0;197,0.1,0;269,0.11,0;303,0.11,0;38,0.1,0;320,0.12,0;208,0.1,0;224,0.14,0;86,0.1,0;151,0.1,0;330,0.11,0;124,0.1,0;278,0.14,0;258,0.1,0;238,0.13,0;146,0.1,0;246,0.1,0;343,0.11,0;246,0.12,0;375,0.1,0;269,0.14,0;362,0.11,0;286,0.13,0;244,0.1,0;259,0.12,0;122,0.1,0;321,0.12,0;283,0.1,0;331,0.11,0;379,0.11,0;270,0.1,0;290,0.13,0;172,0.1,0;223,0.14,0;310,0.12,0;436,0.1,0;296,0.1,0;271,0.12,0;234,0.13,0;350,0.17,0;492,0.11,0;361,0.13,0;182,0.1,0;480,0.13,0;440,0.12,0;278,0.11,0;224,0.14,0;308,0.1,0;63,0.1,0;100,0.1,0;280,0.11,0;100,0.1,0;138,0.24,0;250,0.14,0;310,0.09,0;287,0.13,0;406,0.12,0;337,0.14,0;81,0.16,0;121,0.09,0;249,0.12,0;205,0.09,0;297,0.13,0;321,0.12,0;74,0.1,0;318,0.12,0;369,0.12,0;310,0.13,0;159,0.1,0;257,0.12,0;126,0.1,0;236,0.13,0;235,0.1,0;396,0.11,0;317,0.11,0;342,0.11,0;259,0.1,0;464,0.11,0;331,0.11,0;481,0.13,0;407,0.13,0;256,0.1,0;288,0.13,0;318,0.1,0;280,0.12,0;391,0.11,0;311,0.14,0;214,0.12,0;123,0.1,0;278,0.14,0;173,0.11,0;101,0.1,0;345,0.12,0;402,0.11,0;199,0.1,0;320,0.12,0;319,0.1,0;39,0.09,0;270,0.11,0;110,0.1,0;153,0.1,0;466,0.11,0;338,0.1,0;260,0.12,0;342,0.11,0;476,0.11,0;260,0.12,0;294,0.12,0;306,0.12,0;285,0.1,0;187,0.1,0;258,0.12,0;304,0.12,0;51,0.1,0;250,0.12,0;136,0.1,0;534,0.11,0;240,0.13,0;63,0,0;118,0.11,0;33,0.07,0;322,0.13,0;161,0.11,0;161,0.1,0;193,0.16,0;333,0.13,0;98,0.1,0;279,0.14,0;290,0.11,0;199,0.1,0;324,0.13,0;223,0.11,0;308,0.12,0;282,0.17,0;332,0.1,0;289,0.1,0;343,0.11,0;265,0.15,0;247,0.11,0;366,0.11,0;323,0.13,0;322,0.12,0;278,0.14,0;433,0.11,0;186,0.1,0;301,0.1,0;173,0.1,0;269,0.11,0;303,0.14,0;268,0.1,0;322,0.12,0;259,0.15,0;168,0.11,0;299,0.13,0;150,0.1,0;364,0.1,0;235,0.1,0;498,0.12,0;51,0.02,0;506,0.12,0;299,0.1,0;113,0.1,0;354,0.11,0;354,0.11,0;412,0.12,0;71,0.08,0;76,0.13,0;472,0.14,0;149,0.11,0;313,0.1,0;14,0.09,0;268,0.11,0;418,0.11,0;294,98,1;291,97,1;288,96,1;963,321,1;1338,446,1;1344,448,1;1320,440,1;1329,443,1;1335,445,1;1347,449,1;1329,443,1;1341,447,1;1326,442,1;1323,441,1;1317,439,1;1314,438,1;1311,437,1;1308,436,1;1305,435,1;1332,444,1;3267,1089,1;4926,1642,1;4938,1646,1;4884,1628,1;4749,1583,1;4764,1588,1;4869,1623,1;4773,1591,1;4692,1564,1;4872,1624,1;4761,1587,1;5037,1679,1;4875,1625,1;4944,1648,1;5046,1682,1;4824,1608,1;4629,1543,1;4884,1628,1;4809,1603,1;4740,1580,1;4590,1530,1;4584,1528,1;4782,1594,1;4674,1558,1;4611,1537,1;5022,1674,1;4767,1589,1;4854,1618,1;4905,1635,1;4776,1592,1;4866,1622,1;4659,1553,1;4695,1565,1;4863,1621,1;4701,1567,1;4626,1542,1;4587,1529,1;4758,1586,1;4845,1615,1;4689,1563,1;4593,1531,1;4737,1579,1;4995,1665,1;4983,1661,1;5007,1669,1;5112,1704,1;5097,1699,1;5073,1691,1;5088,1696,1;5091,1697,1;5058,1686,1;5118,1706,1;5040,1680,1;4890,1630,1;5103,1701,1;5133,1711,1;5127,1709,1;2423,1101,1;899,828,1;896,828,1;886,826,1;888,826,1;905,841,1;889,829,1;901,845,1;897,839,1;884,831,1;872,819,1;899,830,1;896,835,1;898,832,1;884,828,1;876,825,1;882,828,1;902,838,1;900,843,1;888,818,1;895,832,1;883,824,1;877,818,1;891,829,1;875,826,1;906,829,1;892,829,1;901,840,1;894,831,1;896,829,1;911,840,1;895,842,1;907,839,1;889,833,1;902,839,1;906,836,1;907,838,1;878,827,1;879,827,1;887,824,1;910,842,1;898,831,1;894,835,1;893,835,1;924,863,1;896,834,1;895,828,1;888,829,1;878,824,1;887,817,1;896,826,1;890,830,1;897,834,1;897,830,1;879,823,1;881,831,1;891,834,1;909,828,1;887,826,1;879,822,1;931,860,1;904,825,1;877,821,1;1326,19,1;1874,27,1;1849,18,1;1778,26,1;1852,18,1;1851,27,1;1795,17,1;1796,26,1;1822,18,1;1781,26,1;1829,17,1;1790,26,1;1816,18,1;1738,26,1;1907,19,1;1757,26,1;1786,18,1;1768,26,1;1815,18,1;1767,26,1;1767,17,1;1841,27,1;1813,27,1;1864,18,1;1816,27,1;1820,18,1;1756,26,1;1816,18,1;1812,27,1;1903,18,1;1751,26,1;1855,18,1;1757,26,1;1815,18,1;1897,28,1;1935,19,1;1798,26,1;1794,17,1;1765,26,1;1793,18,1;1714,1580,1;1712,1587,1;1669,1546,1;1651,1544,1;1739,1608,1;820,762,1;2,0,1".split(";").map((r) => r.split(",").map(Number)); // packets/s, SYN/ACK ratio, label
+const LOG = [["00:42:54", 152, 12], ["00:42:55", 152, 12], ["00:42:56", 230, 18], ["00:42:57", 228, 18],
+["00:43:15", 2452, 818, 1], ["00:43:16", 10029, 3344, 1], ["00:43:18", 8693, 2900, 1], ["00:43:19", 7695, 2567, 1], ["00:43:20", 9819, 3292, 1], ["00:43:21", 7093, 2367, 1], ["00:43:22", 8194, 2733, 1], ["00:43:23", 10265, 3422, 1], ["00:43:25", 8487, 2832, 1], ["00:43:26", 8254, 2752, 1], ["00:43:27", 8714, 2906, 1],
+["00:43:28", 3639, 3357, 1680], ["00:43:29", 3653, 3347, 1675], ["00:43:30", 3660, 3426, 1714], ["00:43:31", 2874, 2690, 1346], ["00:43:32", 3672, 3422, 1712], ["00:43:34", 3685, 3439, 1721], ["00:43:35", 3733, 3449, 1726], ["00:43:38", 152, 12]];
+
+/* ============ SCENES ============
+   make() builds the cubes, mod() animates them, live() drives the loose packets   */
+const S = {};
+S.cover = {
+  R: 3.05, make() {
+    this.sv = server(); this.w = []; this.hit = []; // the shield is an arc of green cubes
+    for (let j = 0; j < 9; j++) for (let i = 0; i < 15; i++) { const a = (i - 7) * .165 - .12 + (j % 2) * .0825; this.w.push([add(Math.cos(a) * this.R, .3 + j * .46, Math.sin(a) * this.R, .33, pick(["g", "g", "g3"]), { ry: -a }), a, .3 + j * .46]); this.hit.push(0); }
+  },
+  mod(t, T, dt) { blink(T, this.sv.led, t); this.w.forEach(([i, a], q) => { const h = this.hit[q] *= Math.exp(-dt * 5); const j = i * F; T[j] -= Math.cos(a) * h * .3; T[j + 2] -= Math.sin(a) * h * .3; T[j + 3] = T[j + 4] = T[j + 5] = .33 + h * .13; mixC(T, i, "n", h * .7); T[j + 11] = h * .6; }); },
+  live(t, dt) {
+    if (t < 1.1) return; const me = this;
+    for (let n = every(this, "e", 62, dt); n--;) {
+      const a = rr(-.6, .5), y = rr(.4, 3.8), q = rr(11, 13), v = rr(9, 12), b = a + rr(-.12, .12);
+      spawn({ p: [Math.cos(a) * q, y, Math.sin(a) * q], v: [-Math.cos(b) * v, 0, -Math.sin(b) * v], g: 0, s: .25, c: "a", w: [rr(-9, 9), rr(-9, 9)], ttl: 4, f(o) {
+        if (o.hit) return; const d = Math.hypot(o.p[0], o.p[2]); if (d > me.R + .3) return; o.hit = 1; o.g = GR; o.ttl = o.age + rr(1.1, 2);
+        const nx = o.p[0] / d, nz = o.p[2] / d, e = rr(1.5, 4.5); o.v = [nx * e + rr(-2, 2), rr(1.5, 5.5), nz * e + rr(-2, 2)];
+        const an = Math.atan2(nz, nx); let bq = 0, bd = 9; me.w.forEach(([, A, Y], q) => { const D = Math.abs(A - an) * me.R + Math.abs(Y - o.p[1]); if (D < bd) { bd = D; bq = q; } }); me.hit[bq] = 1;
+      } });
+    }
+    for (let n = every(this, "e2", 3.2, dt); n--;) { const a = rr(1.25, 1.5), y = rr(.8, 2.8); spawn({ p: [Math.cos(a) * 11, y, Math.sin(a) * 11], v: [-Math.cos(a) * 5, 0, -Math.sin(a) * 5], g: 0, s: .27, c: "n", w: [0, 2], ttl: 9, f(o) { if (Math.hypot(o.p[0], o.p[2]) < 1) o.die = 1; } }); }
+  },
+};
+S.outline = {
+  make() {
+    [-6, -3, 0, 3, 6].forEach((x) => group(x, 0, 0, 0, () => plinth(2)));
+    group(-6, .44, 0, .2, () => { const c = .24;[[7, 3], [5, 3], [4, 2], [2, 2]].forEach(([n], j) => { for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) if (rnd() < (j ? .82 : .92)) add((i - (n - 1) / 2) * c, (j + .5) * c, (k - (n - 1) / 2) * c, c * .97, "a"); }); });
+    group(-3, .44, 0, .35, () => { // a chip
+      for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) { const m = Math.max(Math.abs(i - 2.5), Math.abs(k - 2.5)); add((i - 2.5) * .22, .3, (k - 2.5) * .22, [.215, .3, .215], m < 1 ? "g" : m < 2 ? "k3" : "k"); if (m < 1) add((i - 2.5) * .22, .54, (k - 2.5) * .22, .215, "g3"); }
+      for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { add((i - 2) * .26, .16, s * .74, [.1, .3, .12], "n"); add(s * .74, .16, (i - 2) * .26, [.12, .3, .1], "n"); }
+    });
+    group(0, .44, 0, .5, () => { for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) for (let k = 0; k < 5; k++) if (Math.max(Math.abs(i - 2), Math.abs(k - 2)) === 2 || j === 4 || !j) add((i - 2) * .27, (j + .5) * .27, (k - 2) * .27, .235, rnd() < .32 ? "a" : "n"); });
+    group(2.62, .44, .3, 0, () => tree(.5)); group(3.5, .44, .15, .4, () => tree(.4)); group(3.1, .44, -.5, .8, () => tree(.72));
+    group(6, .5, 0, -.12, () => flat(SHIELD, { g: "g", n: "g3" }, .185, 0, 2));
+  },
+  live(t, dt) { if (t > 1.6) for (let n = every(this, "e", 7, dt); n--;) spawn({ p: [-6 + rr(-.6, .6), 3.7, rr(-.5, .5)], s: .22, c: "a", w: [rr(-5, 5), rr(-5, 5)], ttl: 2.6, f(b) { if (!b.q && b.p[1] < 1.35) { b.q = 1; const a = rr(Math.PI, TAU); b.v = [Math.cos(a) * rr(1, 2.2), rr(2, 4), Math.sin(a) * rr(1.2, 2.6)]; } } }); },
+};
+S.threat = {
+  make() {
+    group(0, 0, -2.5, 0, () => { this.sv = server(11, 17, 7, .24); });
+    this.seat = []; for (let k = 0; k < 4; k++) for (let i = 0; i < 7; i++) { const x = (i - 3) * .74, z = -.7 + k * .74; add(x, .06, z, [.62, .12, .62], "n"); this.seat.push([x, .37, z]); }
+  },
+  start() { this.free = this.seat.map((_, i) => i).sort(() => rnd() - .5); this.full = 0; this.fl = 0; },
+  mod(t, T) { const hot = clamp(this.full / this.seat.length); this.sv.led.forEach((i, q) => { const bad = q / this.sv.led.length < hot; const on = bad ? Math.sin(t * 9) > -.5 : Math.sin(t * 4 + q * 2.4) > -.3; setC(T, i, on ? (bad ? "a" : "g") : "k2", on ? .8 : 0); }); },
+  live(t, dt) {
+    const me = this;
+    if (t > 1.3 && t < 4) for (let n = every(this, "u", 2.6, dt); n--;) { // real users come, get served and leave a free place
+      const q = me.free[Math.floor(rnd() * me.free.length)]; if (q === undefined) break; me.free.splice(me.free.indexOf(q), 1); const s = me.seat[q];
+      toss(spawn({ p: [-4.5, .5, 6], s: .46, c: "n", w: [0, 0], f(b) { if (!b.at && b.age >= b.eta) { b.at = 1; b.rest = [...s]; b.go = b.age + .55; } if (b.at === 1 && b.age > b.go) { b.at = 2; b.rest = null; me.free.push(q); toss(b, [s[0] * .5, 1.4, -2], .6); } if (b.at === 2 && b.p[2] < -1.7) b.die = 1; } }), s, .95);
+    }
+    if (t > 3.6) for (let n = every(this, "e", t < 4.6 ? 5 : 11, dt); n--;) {
+      const p = [rr(8.5, 10), rr(1, 5), rr(-1, 3)], q = me.free.pop();
+      if (q !== undefined) { const s = me.seat[q]; toss(spawn({ p, s: .46, c: "a", w: [rr(-7, 7), rr(-7, 7)], f(b) { if (!b.rest && b.age >= b.eta) { b.rest = [...s]; me.full++; } } }), s, rr(.8, 1.05)); }
+      else if (me.full >= me.seat.length - 1) { const s = pick(me.seat); toss(spawn({ p, s: .46, c: "a", w: [rr(-7, 7), rr(-7, 7)], f: me.bounce }), [s[0], .85, s[2]], rr(.8, 1.05)); }
+    }
+    if (t > 7.6) for (let n = every(this, "r", .9, dt); n--;) { const s = pick(me.seat); toss(spawn({ p: [-4.5, .5, 6], s: .46, c: "n", w: [3, 2], f: me.bounce }), [s[0], .85, s[2]], .95); }
+  },
+  bounce(b) { if (!b.q && b.age >= b.eta) { b.q = 1; const a = rr(-.2, Math.PI + .2); b.v = [Math.cos(a) * rr(2.5, 5), rr(3, 6), Math.sin(a) * rr(2.5, 5)]; b.ttl = b.age + 2.4; } },
+};
+S.idea = {
+  make() {
+    for (let i = 0; i < 38; i++) add((i - 18.5) * .46, .5, 0, [.44, .16, 1.3], i % 2 ? "k" : "k3"); // belt
+    for (let i = 0; i < 10; i++) for (const z of [-.5, .5]) add((i - 4.5) * 1.8, .21, z, [.24, .42, .24], "k2");
+    this.belt = 38;
+    const arch = (x, c, f) => group(x, 0, 0, 0, () => { for (const z of [-.95, .95]) for (let j = 0; j < 8; j++) add(0, (j + .5) * .28, z, .275, c); for (let k = -3; k <= 3; k++) add(0, 2.38, k * .285, .28, c); f && f(); });
+    arch(-5.8, "n", () => { this.ring = []; for (let r = 1; r <= 3; r++) for (let q = 0; q <= r * 4; q++) { const a = (q / (r * 4) - .5) * 1.7 + Math.PI / 2; this.ring.push([add(Math.cos(a) * r * .5, 2.6 + Math.sin(a) * r * .5, 0, .16, "n"), r]); } });
+    arch(-2.9, "n", () => { this.bars = []; for (let q = 0; q < 13; q++) this.bars.push(add((q - 6) * .19, 3, 0, [.15, .4, .3], "u")); });
+    arch(0, "n", () => { }); group(0, 2.45, 0, .3, () => { this.crown = tree(.6); });
+    arch(2.9, "n", () => { this.lamp = []; for (let i = -1; i < 2; i++) for (let j = 0; j < 3; j++) for (let k = -1; k < 2; k++) this.lamp.push(add(i * .28, 2.72 + j * .28, k * .28, .275, "a")); });
+    group(5.8, 0, 0, 0, () => { this.gate = []; for (const z of [-1.24, 1.24]) for (let j = 0; j < 14; j++) add(0, (j + .5) * .28, z, .275, "n"); for (let j = 0; j < 7; j++) for (let k = -3; k <= 3; k++) this.gate.push([add(0, .8 + j * .28, k * .28, .272, "g"), j]); });
+  },
+  start() { this.al = 0; this.kick = 0; this.flash = 0; this.fc = "n"; },
+  mod(t, T, dt) {
+    for (let i = 0; i < this.belt; i++) { const x = ((T[i * F] + t * 1.7 + 8.74) % 17.48) - 8.74; T[i * F] = x; }
+    this.ring.forEach(([i, r]) => { const p = .5 + .5 * Math.sin(t * 5 - r * 1.6); mixC(T, i, "k3", p * .8); });
+    this.bars.forEach((i, q) => { const h = .25 + .9 * Math.abs(Math.sin(t * 1.9 + q * 1.7) * Math.cos(t * 1.1 + q)); T[i * F + 4] = h; T[i * F + 1] = 2.6 + h / 2; });
+    this.al *= Math.exp(-dt * 1.6); this.kick *= Math.exp(-dt * 2.2); this.flash *= Math.exp(-dt * 3);
+    this.crown.forEach((i) => mixC(T, i, this.fc, this.flash * .9));
+    const on = this.al > .12 ? .5 + .5 * Math.sin(t * 16) : 0; this.lamp.forEach((i) => { if (on < .3) mixC(T, i, "k", this.al > .12 ? .3 : .55); T[i * F + 11] = on * .8; });
+    const up = sst(.05, .35, 1 - this.kick) ; this.gate.forEach(([i, j]) => { const y = 1.45 * up; T[i * F + 1] += y; });
+  },
+  live(t, dt) {
+    if (t < .9) return; const me = this;
+    if (!this.init) { this.init = 1; for (let x = 5; x > -8; x -= .9) this.item(x); }
+    for (let n = every(this, "e", 1.9, dt); n--;) this.item(-8.8);
+  },
+  item(x) {
+    const me = this, bad = rnd() < .42, col = x > 0 ? (bad ? "a" : "n") : "u";
+    spawn({ p: [x, .84, 0], v: [1.7, 0, 0], g: 0, s: .5, c: col, f(b) {
+      if (b.g) return; if (b.c === "u" && b.p[0] > 0) { b.c = bad ? "a" : "n"; me.flash = 1; me.fc = b.c; }
+      if (bad && !b.q && b.p[0] > 2.7) { b.q = 1; me.al = 1; }
+      if (bad && b.p[0] > 4.9) me.kick = 1;
+      if (bad && b.p[0] > 5.4) { b.g = GR; b.v = [rr(-3.4, -1.6), 6, rr(-5, -3.5)]; b.w = [6, 4]; b.ttl = b.age + 1.9; }
+      if (b.p[0] > 9) b.die = 1;
+    } });
+  },
+};
+S.data = { // exactly 599 + 283 cubes
+  make() {
+    const c = .4, put = (n, x0, col) => { for (let q = 0; q < n; q++) { const j = Math.floor(q / 60), r = q % 60, i = r % 10, k = Math.floor(r / 10); add(x0 + (i - 4.5) * c, (j + .5) * c, (k - 2.5) * c, c * .96, col); } };
+    put(599, -2.3, "n"); put(283, 2.3, "a");
+  },
+};
+S.forest = {
+  make() {
+    this.tr = []; const P = [[0, 0, 1], [-1.9, .5, .85], [1.95, .3, .92], [-1, -1.9, 1.05], [1.05, -2, .95], [-3.1, -1.5, .95], [3.2, -1.6, .85], [-.95, 2, .72], [1.1, 2.1, .78], [-2.9, 2.2, .66], [3.1, 1.9, .7]];
+    P.forEach(([x, z, s], q) => group(x * 1.02, 0, z, q * .7, () => this.tr.push({ c: tree(s), x, z })));
+    this.tr.map((a, i) => i).sort((a, b) => this.tr[a].x - this.tr[b].x).forEach((q, o) => (this.tr[q].o = o));
+    this.q = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) this.q.push([add(0, 0, 0, .42, "u"), i - 1, j - 1, k - 1]);
+  },
+  mod(t, T) {
+    const cy = 5.6, u = Math.max(0, t - 1.5), n = Math.floor(u / cy), s = u % cy, bad = n % 2 === 0, col = bad ? "a" : "n", other = bad ? "n" : "a", live = t > 1.5;
+    this.tr.forEach((r, q) => { // each tree gives its vote, one after the other
+      const v = live ? sst(0, .25, s - .7 - r.o * .16) * (1 - sst(4.4, 5, s)) : 0, dis = r.o === 4, c = dis ? other : col, hop = live ? Math.max(0, Math.sin(clamp((s - .7 - r.o * .16) / .45) * Math.PI)) * .45 : 0;
+      for (const i of r.c) { mixC(T, i, c, v * .92); T[i * F + 1] += hop; }
+    });
+    const ver = live ? sst(2.75, 2.95, s) : 0, drop = live ? back(clamp(s / .6)) : 0, out = live ? sst(4.7, 5.4, s) : 0, a = t * .9, sc = (live ? 1 : 0) * (1 - out) * (1 + .28 * Math.sin(clamp((s - 2.75) / .4) * Math.PI)), y = 5.5 + (1 - drop) * 5 + Math.sin(t * 2) * .1;
+    this.q.forEach(([i, x, yy, z]) => { const j = i * F, e = .4 * sc; T[j] = (x * Math.cos(a) + z * Math.sin(a)) * e; T[j + 1] = y + yy * e; T[j + 2] = (-x * Math.sin(a) + z * Math.cos(a)) * e; T[j + 7] = a; T[j + 3] = T[j + 4] = T[j + 5] = e * .97; mixC(T, i, col, ver); T[j + 11] = ver * .35; });
+  },
+};
+const px = (v) => -4.6 + Math.sqrt(v) * .116, py = (r) => .2 + Math.log10(1 + r) * 1.42;
+S.why = {
+  make() {
+    this.slow = []; seed = 77;
+    PTS.forEach(([v, r, l]) => { const s = l && v <= 635, i = add(px(v), l ? py(r) + rr(-.06, .06) : py(r) + rr(-.05, .25), rr(-1.5, 1.5), s ? .3 : .19, l ? "a" : "n", { ry: rr(-.3, .3) }); if (s) this.slow.push(i); });
+    const x = px(635); for (const z of [-2, 2]) add(x, 2.5, z, [.09, 5, .09], "y"); for (let j = 0; j <= 10; j++) add(x, j * .5 + .02, 0, [.05, .05, 4], "y"); for (let k = 1; k < 8; k++) add(x, 2.5, -2 + k * .5, [.05, 5, .05], "y");
+    add(-.3, .03, 1.85, [9, .06, .06], "u"); add(-4.8, 2.5, 1.85, [.06, 5, .06], "u");
+  },
+  mod(t, T) { this.slow.forEach((i, q) => { const p = 1 + .45 * Math.max(0, Math.sin(t * 4 - q * .5)), j = i * F; T[j + 3] = T[j + 4] = T[j + 5] = .3 * p; T[j + 11] = .35; }); },
+};
+S.ids = {
+  t1: 1.5, dt: .34, x: (k) => -6.9 + k * .57 + (k > 3 ? .5 : 0) + (k > 21 ? .5 : 0),
+  make() {
+    this.col = []; const u = .33;
+    LOG.forEach(([, v, , ip], k) => { const n = v / 1000, a = []; add(this.x(k), .03, 0, [.5, .06, .9], "k"); for (let j = 0; j < Math.ceil(n); j++) { const h = Math.min(1, n - j); a.push(add(this.x(k), .06 + (j + h / 2) * u, 0, [.48, u * h * .97, .8], ip ? "a" : "n")); } this.col.push(a); });
+  },
+  start() { this.k = -1; term.textContent = ""; document.querySelectorAll("#s8 .mark").forEach((e) => e.classList.remove("show")); },
+  mod(t, T) { this.col.forEach((a, k) => a.forEach((i, q) => { const g = clamp((t - this.t1 - k * this.dt - q * .018) / .4), j = i * F, e = land(g); T[j + 1] += (1 - e) * 5; if (!g) T[j + 3] = T[j + 4] = T[j + 5] = 0; else if (k === this.k && k < LOG.length - 1) T[j + 11] = .3; })); },
+  live(t) {
+    const k = Math.min(LOG.length - 1, Math.floor((t - this.t1) / this.dt)); while (this.k < k) {
+      const n = ++this.k, [h, v, s, ip] = LOG[n], d = document.createElement("div"); d.className = ip ? "al" : "ok";
+      d.textContent = ip ? `[ALERT ${h}] SYN FLOOD  ${String(v).padStart(5)} pkt/s  srcIPs=${ip}` : `[ok    ${h}] normal     ${String(v).padStart(5)} pkt/s`; term.append(d); while (term.children.length > 5) term.firstChild.remove();
+      document.querySelectorAll("#s8 .mark").forEach((e) => { if (+e.dataset.k === n) e.classList.add("show"); });
+      if (n === 4) flood("coral", [this.x(4), 0], .4); if (n === 22) flood("blue", [this.x(22), 0], .6);
+    }
+  },
+};
+S.ips = {
+  WX: 1.9, make() {
+    group(-2, 0, 0, 0, () => { this.sv = server(9, 15, 7, .24); });
+    this.w = []; for (let j = 0; j < 10; j++) for (let k = 0; k < 19; k++) this.w.push([add(this.WX, (j + .5) * .4, (k - 9) * .4 - .6, .392, (j + k) % 7 ? "g" : "g3"), j, (k - 9) * .4 - .6, 0]);
+  },
+  start() { this.down = 0; this.heat = 0; this.n = 0; },
+  T: 2.6,
+  mod(t, T, dt) {
+    const q = clamp((t - this.T + .45) / .45), y = (1 - q * q) * 13; if (q >= 1 && !this.down) { this.down = 1; shake = 1; flood("mint", [this.WX, 0], .3); for (let n = 0; n < 60; n++) { const z = rr(-4.2, 3), s = rnd() < .5 ? 1 : -1; spawn({ p: [this.WX + s * .3, .1, z], v: [s * rr(2, 7), rr(1, 5), rr(-2, 2)], s: rr(.08, .16), c: "g3", w: [rr(-9, 9), 0], ttl: rr(.6, 1.2) }); } }
+    this.w.forEach((o) => { const j = o[0] * F; T[j + 1] += y; if (q <= 0) T[j + 3] = T[j + 4] = T[j + 5] = 0; const h = o[3] *= Math.exp(-dt * 6); T[j] -= h * .1; mixC(T, o[0], "n", h * .6); });
+    this.heat *= Math.exp(-dt * 2.5); const hot = !this.down && t > 1; if (hot) this.sv.led.forEach((i) => setC(T, i, Math.sin(t * 14) > -.2 ? "a" : "k2", .8)); else blink(T, this.sv.led, t); if (this.heat > .02) this.sv.all.forEach((i) => mixC(T, i, "a", this.heat * .35));
+  },
+  live(t, dt) {
+    if (t < .8) return; const me = this, W = me.WX + .2, c = .3, bl = (i) => i * c < W + .12;
+    for (let n = every(this, "e", 52, dt); n--;) spawn({ p: [rr(10.5, 12), rr(.6, 3.3), rr(-2.6, 1.4)], v: [-rr(9, 12), rr(-.3, .8), 0], g: 1, s: c * .97, c: "a", w: [rr(-8, 8), rr(-8, 8)], ttl: 6, f(b) {
+      if (!b.q && me.down && b.p[0] < W + .2 && b.p[0] > W - 1) { b.q = 1; b.p[0] = W + .2; b.g = GR; let q = 0, d = 9; me.w.forEach((o, i) => { const D = Math.abs(o[2] - b.p[2]) + Math.abs((o[1] + .5) * .4 - b.p[1]); if (D < d) { d = D; q = i; } }); me.w[q][3] = 1; b.v = [rr(.4, 3.4), rr(0, 3), rr(-1.2, 1.2)]; b.pile = me.n < 1150; if (!b.pile) b.ttl = b.age + 1; }
+      if (!b.q && b.p[0] < -.8) { b.q = 2; b.g = GR; me.heat = Math.min(1, me.heat + .25); b.v = [rr(1, 5), rr(2, 5), rr(-3, 3)]; b.ttl = b.age + rr(.7, 1.3); }
+      if (b.pile && b.v[1] < 0) { const h = (H.get(hk(Math.round(b.p[0] / c), Math.round(b.p[2] / c))) || 0) * c; if (b.p[1] < h + c / 2) { b.ttl = 1e9; me.n++; settle(b, c, bl); } }
+    } });
+    for (let n = every(this, "u", me.down ? 2.4 : .8, dt); n--;) spawn({ p: [1.3 + rr(-.5, .5), rr(.7, 2.4), 8.4], v: [-1.95, 0, -4.6], g: 0, s: .34, c: "n", w: [0, 2], ttl: 4, f(b) { if (!b.q && !me.down && b.p[2] < 3) { b.q = 1; b.g = GR; b.v = [rr(-2, 0), 3, 3]; b.ttl = b.age + 1.2; } if (b.p[2] < .9) b.die = 1; } });
+  },
+};
+S.works = {
+  vars: ["882", "7", "0.05 ms", "1,726", "23,209"], gap: 3.3, make(v = 0) { const s = this.vars[v]; this.ids = word(s, s.length > 6 ? .35 : .42, 3, ["n", "n", "g3", "a", "a"][v], 0, .35); },
+  mod(t, T) { for (const i of this.ids) { const j = i * F, w = Math.sin(T[j] * .9 - t * 3.2); T[j + 1] += .05 + .05 * w; } },
+};
+S.next = {
+  make() {
+    [-4.8, 0, 4.8].forEach((x) => group(x, 0, 0, 0, () => plinth(2.7)));
+    [["y", -.8, .3], ["a", .1, -.45], ["v", .75, .45]].forEach(([c, x, z], q) => group(-4.8 + x, .44, z, q * .5, () => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) if (i !== 1 || j !== 1 || k !== 1) add((i - 1) * .27, (j + .5) * .27, (k - 1) * .27, .262, c); }));
+    group(0, .44, 0, 0, () => { this.qm = word("?", .36, 2, "n", 0, 0); });
+    group(4.15, .44, 0, .2, () => server(5, 11, 5, .2)); group(5.45, .44, 0, -.2, () => { const n = list.length; server(5, 11, 5, .2); for (let i = n; i < list.length; i++) if (!list[i][11]) { const m = list[i], k = m[8] === C.k2[0] ? C.w : C.y; m[8] = k[0]; m[9] = k[1]; m[10] = k[2]; } });
+  },
+  mod(t, T) { const a = Math.sin(t * .9) * .6, c = Math.cos(a), s = Math.sin(a); for (const i of this.qm) { const j = i * F, x = T[j], z = T[j + 2]; T[j] = x * c + z * s; T[j + 2] = -x * s + z * c; T[j + 7] = a; T[j + 1] += .12 + .08 * Math.sin(t * 2); } },
+};
+S.ack = {
+  make() { this.ids = word("ACK", .44, 3, "n", 0, .3); },
+  mod(t, T) { for (const i of this.ids) { const j = i * F, g = Math.max(0, Math.sin(T[j] * .55 - t * 1.8)) ** 12; T[j + 1] += g * .28; mixC(T, i, "g3", g); T[j + 11] = g * .3; } },
+  live(t, dt) { if (t > 1.6) for (let n = every(this, "e", 4, dt); n--;) spawn({ p: [rr(-4.4, 4.4), 9, rr(-3.4, 2.6)], s: rr(.16, .3), c: rnd() < .8 ? "n" : "g3", w: [rr(-4, 4), rr(-4, 4)], ttl: 6, bnc: .5 }); },
+};
+
+/* ============ DECK ============
+   cam: target, angles, distance, shift on the stage (pixels); kind: how the cubes travel */
+const cam = (t, yaw, pitch, d, sh = [0, 0], sway = 5) => ({ t, yaw: yaw * RAD, pitch: pitch * RAD, d, sh, sway: sway * RAD });
+const DECK = [
+  { s: "cover", th: "blue", kind: 0, from: [0, 0], cam: cam([1.2, 1.9, 0], -6, 20, 20, [350, 10], 8) },
+  { s: "outline", th: "ice", kind: 1, from: [0, 0], cam: cam([0, 1.05, 0], 0, 24, 21.5, [0, 25], 0) },
+  { s: "threat", th: "coral", kind: 3, from: [-6, 0], cam: cam([0, 1.3, -.4], -18, 33, 19.5, [370, 0], 5) },
+  { s: "idea", th: "blue", kind: 4, from: [-7, 0], cam: cam([0, 1.7, 0], 0, 20, 21, [0, 14], 0) },
+  { s: "data", th: "navy", kind: 1, from: [0, 0], cam: cam([0, 1.95, 0], -20, 24, 23.5, [375, 20], 4) },
+  { s: "forest", th: "mint", kind: 2, from: [0, 0], cam: cam([0, 2.35, 0], 14, 24, 23, [370, 0], 9) },
+  { s: "why", th: "navy", kind: 5, from: [-2, 0], cam: cam([-.3, 2.2, 0], -14, 17, 22.5, [370, 0], 3) },
+  { s: "ids", th: "blue", kind: 4, from: [-7, 0], cam: cam([0, 2.8, 0], 0, 17, 22.5, [0, 25], 0) },
+  { s: "ips", th: "coral", kind: 3, from: [2, 0], cam: cam([1.6, 1.3, 0], 16, 30, 22.5, [365, 10], 4) },
+  { s: "works", th: "navy", kind: 2, from: [0, 0], cam: cam([0, 1.1, 0], 0, 16, 19, [0, 20], 7) },
+  { s: "next", th: "blue", kind: 1, from: [0, 0], cam: cam([0, 1.1, 0], 0, 22, 21, [0, 20], 0) },
+  { s: "ack", th: "blue", kind: 5, from: [0, 0], cam: cam([0, 1.7, 0], -20, 18, 19, [385, 0], 8) },
+];
+const term = document.getElementById("term");
+
+/* ============ WEBGL ============ */
+const cv = document.getElementById("gl"), gl = cv.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+const COMMON = `#version 300 es
+precision highp float; precision highp sampler2DShadow;`;
+const CUBE = `
+layout(location=0) in vec3 aP; layout(location=1) in vec3 iP; layout(location=2) in vec3 iS; layout(location=3) in vec2 iR; layout(location=4) in vec4 iC;
+vec3 turn(vec3 p){ float c=cos(iR.x),s=sin(iR.x); p=vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c); c=cos(iR.y); s=sin(iR.y); return vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c); }`;
+const VS = COMMON + CUBE + `
+uniform mat4 uVP; out vec3 vL,vW; flat out vec3 vH; flat out vec4 vC; flat out vec4 vR;
+void main(){ vL=aP*iS; vH=iS*.5; vW=turn(vL)+iP; vC=iC; vR=vec4(cos(iR.x),sin(iR.x),cos(iR.y),sin(iR.y)); gl_Position=uVP*vec4(vW,1.); }`;
+const SHADOW = `
+uniform sampler2DShadow uSh; uniform mat4 uLP; uniform vec3 uL;
+float shade(vec3 p){ vec4 q=uLP*vec4(p,1.); vec3 c=q.xyz*.5+.5; if(any(lessThan(c.xy,vec2(.01)))||any(greaterThan(c.xy,vec2(.99)))) return 1.; float s=0.; for(int i=0;i<4;i++) for(int j=0;j<4;j++) s+=texture(uSh,vec3(c.xy+(vec2(i,j)-1.5)*.00085,c.z-.0012)); return s/16.; }`;
+const FS = COMMON + SHADOW + `
+in vec3 vL,vW; flat in vec3 vH; flat in vec4 vC; flat in vec4 vR; uniform vec3 uBg,uEye; out vec4 o;
+void main(){
+  if(vW.y<-.004) discard;
+  float r=.16*min(vH.x,min(vH.y,vH.z)); vec3 n=normalize(vL-clamp(vL,-vH+r,vH-r)); // rounded edges
+  n=vec3(n.x,n.y*vR.x-n.z*vR.y,n.y*vR.y+n.z*vR.x); n=vec3(n.x*vR.z+n.z*vR.w,n.y,-n.x*vR.w+n.z*vR.z);
+  float d=max(dot(n,uL),0.), s=d>0.?shade(vW+n*.03):0.; vec3 v=normalize(uEye-vW);
+  vec3 amb=mix(uBg*.75+.06,vec3(.62,.66,.78),n.y*.5+.5)*mix(.62,1.,smoothstep(-.1,1.1,vW.y));
+  vec3 c=vC.rgb*(amb*.72+d*s*vec3(1.,.97,.92)*.82);
+  c+=pow(max(dot(n,normalize(uL+v)),0.),50.)*s*.16+pow(1.-max(dot(n,v),0.),4.)*.05;
+  c=mix(c,vC.rgb*1.25+.04,vC.a); c=min(c,1.); o=vec4(pow(c,vec3(1./2.2)),1.); }`;
+const SV = COMMON + CUBE + `uniform mat4 uLP; void main(){ gl_Position=uLP*vec4(turn(aP*iS)+iP,1.); }`;
+const SF = COMMON + `void main(){}`;
+const BV = COMMON + `layout(location=0) in vec2 aP; out vec2 v; void main(){ v=aP; gl_Position=vec4(aP,1.,1.); }`;
+const BF = COMMON + SHADOW + `
+in vec2 v; uniform vec3 uEye,uF,uX,uY,c0,c1,uAt; uniform vec4 uK; uniform vec3 uW; out vec4 o;
+float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+void main(){
+  vec3 d=uF+uX*(v.x-uK.z)*uK.x+uY*(v.y-uK.w)*uK.y; float t=d.y<-.002?-uEye.y/d.y:4000.; vec3 p=uEye+d*min(t,400.);
+  const float G=.8; vec2 q=p.xz/G, i=floor(q); float D=length((i+.5)*G-uW.xy)+h(i)*2.6, k=clamp((uW.z-D)/2.2,0.,1.); vec2 f=abs(q-i-.5)*2.; // the new colour spreads tile by tile
+  vec3 c=max(f.x,f.y)<k*1.02||k>=1.?c1:c0;
+  float s=t<200.?shade(vec3(p.x,0.,p.z)):1.; c*=mix(vec3(.42,.4,.56),vec3(1.),s); c*=1.+.1*exp(-dot(p.xz-uAt.xz,p.xz-uAt.xz)*.02);
+  o=vec4(pow(min(c,1.),vec3(1./2.2))+(h(gl_FragCoord.xy)-.5)/200.,1.); }`;
+function prog(v, f) { const p = gl.createProgram();[[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].forEach(([t, s]) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); }); gl.linkProgram(p); const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); } return { p, u }; }
+let P1, P2, P3, vao, qvao, ibuf, sfb, stex, SC = 1, W = 1, Hh = 1; const SM = 2048;
+const data = new Float32Array((MAXN + LIVE) * F);
+if (gl) {
+  P1 = prog(VS, FS); P2 = prog(SV, SF); P3 = prog(BV, BF);
+  const v = [], Q = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]; for (let a = 0; a < 3; a++) for (const s of [-1, 1]) for (const [i, j] of Q) { const p = [0, 0, 0]; p[a] = s * .5; p[(a + 1) % 3] = i * .5 * s; p[(a + 2) % 3] = j * .5; v.push(...p); }
+  vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  ibuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ibuf); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+  [[1, 3, 0], [2, 3, 3], [3, 2, 6], [4, 4, 8]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, F * 4, o * 4); gl.vertexAttribDivisor(l, 1); });
+  qvao = gl.createVertexArray(); gl.bindVertexArray(qvao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  stex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, stex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
+  [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]].forEach(([a, b]) => gl.texParameteri(gl.TEXTURE_2D, a, b));
+  sfb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, stex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.enable(gl.DEPTH_TEST);
+}
+function size() {
+  SC = Math.min(innerWidth / 1600, innerHeight / 900); document.documentElement.style.setProperty("--s", SC);
+  const r = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.2e6 / (innerWidth * innerHeight))); W = cv.width = Math.round(innerWidth * r); Hh = cv.height = Math.round(innerHeight * r);
+}
+addEventListener("resize", size); size();
+
+/* ============ ENGINE ============ */
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nrm = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
+const LD = nrm([-.55, 1.15, .5]), FOV = 1 / Math.tan(13 * RAD);
+const baseA = new Float32Array(MAXN * F), from = new Float32Array(MAXN * F), out = new Float32Array(MAXN * F), rs = new Float32Array(MAXN * 5).map(() => rnd());
+let scene = null, K = 0, Kold = 0, t0 = -9, tS = 0, kind = 0, dur = 1.7, shake = 0, cA = null, cB = null, cNow = null, tC = -9, piv = [0, 0, 0];
+const cache = {}, wipe = { a: TH.blue.l, b: TH.blue.l, o: [0, 0], t: -99 };
+const now = () => performance.now() / 1000;
+function built(key, v) { // builds a scene once and keeps it
+  const id = key + (v ?? ""); if (cache[id]) return cache[id];
+  const sc = Object.create(S[key]); list = []; G0 = [0, 0, 0, 0]; sc.make(v); if (list.length > MAXN) console.error("too many cubes", id, list.length); sc.arr = new Float32Array(list.flat()); sc.n = list.length; return (cache[id] = sc);
+}
+function morph(sc, k, d) {
+  const old = K, m = Math.max(old, sc.n); from.set(out); // every old cube gets a random place in the new shape
+  const ord = [...Array(old).keys()]; for (let a = old - 1; a > 0; a--) { const b = Math.floor(rnd() * (a + 1));[ord[a], ord[b]] = [ord[b], ord[a]]; }
+  for (let i = 0; i < m; i++) { const s = old ? ord[i % old] : 0, j = i * F; for (let q = 0; q < F; q++) from[j + q] = old ? out[s * F + q] : sc.arr[j + q]; if (i >= old) from[j + 3] = from[j + 4] = from[j + 5] = 0; }
+  Kold = m; scene = sc; K = sc.n; baseA.set(sc.arr); t0 = tS = now(); kind = k; dur = reduce ? .5 : d;
+  // cubes that are not needed shrink on their way
+  for (let i = K; i < m; i++) { const j = i * F, s = Math.floor(rnd() * K) * F; for (let q = 0; q < F; q++) baseA[j + q] = sc.arr[s + q]; baseA[j + 3] = baseA[j + 4] = baseA[j + 5] = 0; }
+  for (const q of ["e", "e2", "u", "r", "init"]) sc[q] = 0; if (sc.start) sc.start();
+}
+const T = new Float32Array(MAXN * F);
+function pose(t, dt) {
+  const p = clamp((t - t0) / dur), n = p < 1 ? Kold : K; T.set(baseA.subarray(0, n * F)); if (scene.mod) scene.mod(t - tS, T, dt);
+  if (p >= 1) { out.set(T.subarray(0, n * F)); Kold = K; return n; }
+  for (let i = 0; i < n; i++) {
+    const j = i * F, r = i * 5, a = rs[r], b = rs[r + 1] * 2 - 1, c = rs[r + 2] * 2 - 1, d = rs[r + 3] * 2 - 1; let w, q, x, y, z;
+    if (kind === 1) w = clamp(T[j + 1] / 5) * .3 + a * .12; else if (kind === 3) w = clamp((from[j] + 8) / 16) * .4 + a * .06; else if (kind === 4) w = clamp((T[j] + 8) / 16) * .42 + a * .05; else w = a * .36;
+    q = clamp((p - w) / .58); let e = io(q), m = Math.sin(Math.PI * e);
+    if (reduce) { e = q; m = 0; }
+    x = mix(from[j], T[j], e); y = mix(from[j + 1], T[j + 1], e); z = mix(from[j + 2], T[j + 2], e);
+    if (reduce) { }
+    else if (kind === 0) { y += m * (2 + 3 * a); x += m * b * 2; z += m * c * 2; } // jump
+    else if (kind === 1) { // through the floor, then down from the sky
+      if (q < .42) { const f = q / .42; x = from[j]; z = from[j + 2]; y = from[j + 1] - 9 * f * f; e = 0; if (f > .97) y = -50; } else { const f = (q - .42) / .58; x = T[j]; z = T[j + 2]; y = T[j + 1] + (1 - land(f)) * 14; e = 1; } m = 0;
+    } else if (kind === 2) { x += m * b * 7; y += m * (1 + 6 * a); z += m * c * 5; } // burst
+    else if (kind === 3) { y += Math.sin(e * TAU + b) * 1.4 * m + m * 1.6; z += m * c * 1.6; } // wave
+    else if (kind === 4) { y += m * (1.6 + a); z += m * (1 + d); } // sweep
+    else { const g = e * TAU * (a < .5 ? 1 : 1), cs = Math.cos(g), sn = Math.sin(g), X = x - piv[0], Z = z - piv[2], k = 1 + m * .55; x = piv[0] + (X * cs + Z * sn) * k; z = piv[2] + (-X * sn + Z * cs) * k; y += m * (1 + 2.5 * a); } // whirl
+    out[j] = x; out[j + 1] = y; out[j + 2] = z; const s = kind === 1 ? e : clamp(e * 1.15);
+    for (let v = 3; v < 6; v++) out[j + v] = mix(from[j + v], T[j + v], s);
+    const sp = kind === 1 || reduce ? 0 : TAU / 4 * Math.round(b * 5) * e; out[j + 6] = mix(from[j + 6], T[j + 6], e) + sp; out[j + 7] = mix(from[j + 7], T[j + 7], e) + (kind === 1 || reduce ? 0 : TAU / 4 * Math.round(d * 4) * e);
+    for (let v = 8; v < 12; v++) out[j + v] = mix(from[j + v], T[j + v], kind === 1 ? e : sst(.25, .75, e));
+  }
+  return n;
+}
+let V = null; // current view, also used to pin the labels
+function view(t) {
+  const q = cub(clamp((t - tC) / (reduce ? .5 : 1.7))), L = (a, b) => a + (b - a) * q, c = { t: [0, 1, 2].map((i) => L(cA.t[i], cB.t[i])), sh: [L(cA.sh[0], cB.sh[0]), L(cA.sh[1], cB.sh[1])], yaw: L(cA.yaw, cB.yaw), pitch: L(cA.pitch, cB.pitch), d: L(cA.d, cB.d), sway: L(cA.sway, cB.sway) }; cNow = c;
+  const yaw = c.yaw + (reduce ? 0 : Math.sin((t - tC) * .32) * c.sway), sk = shake * .16; const at = [c.t[0] + Math.sin(t * 61) * sk, c.t[1] + Math.cos(t * 53) * sk, c.t[2]];
+  const eye = [at[0] + c.d * Math.sin(yaw) * Math.cos(c.pitch), at[1] + c.d * Math.sin(c.pitch), at[2] + c.d * Math.cos(yaw) * Math.cos(c.pitch)], f = nrm(at.map((x, i) => x - eye[i])), r = nrm(crs(f, [0, 1, 0])), u = crs(r, f);
+  const ax = innerWidth / (900 * SC), ay = innerHeight / (900 * SC), sx = c.sh[0] * 2 * SC / innerWidth, sy = -c.sh[1] * 2 * SC / innerHeight, n = 1, fa = 120, A = (fa + n) / (fa - n), B = -2 * fa * n / (fa - n), er = -dot(eye, r), eu = -dot(eye, u), ef = -dot(eye, f), m = new Float32Array(16);
+  for (let i = 0; i < 3; i++) { m[i * 4] = r[i] * FOV / ax + f[i] * sx; m[i * 4 + 1] = u[i] * FOV / ay + f[i] * sy; m[i * 4 + 2] = f[i] * A; m[i * 4 + 3] = f[i]; }
+  m[12] = er * FOV / ax + ef * sx; m[13] = eu * FOV / ay + ef * sy; m[14] = ef * A + B; m[15] = ef;
+  // light, always aimed at the centre of the scene
+  const lr = nrm(crs([0, 1, 0], LD)), lu = crs(LD, lr), R = 11.5, l = new Float32Array(16); for (let i = 0; i < 3; i++) { l[i * 4] = lr[i] / R; l[i * 4 + 1] = lu[i] / R; l[i * 4 + 2] = -LD[i] / 28; } l[12] = -dot(c.t, lr) / R; l[13] = -dot(c.t, lu) / R; l[14] = dot(c.t, LD) / 28; l[15] = 1;
+  return { m, l, eye, f, r, u, ax, ay, sx, sy, at: c.t, c };
+}
+const pins = [...document.querySelectorAll(".at")].map((e) => ({ e, p: e.dataset.at.split(",").map(Number), s: e.closest(".slide") }));
+function pin() { for (const { e, p, s } of pins) { if (!s.classList.contains("on")) continue; const d = p.map((x, i) => x - V.eye[i]), w = dot(d, V.f); e.style.transform = `translate(${(800 + dot(d, V.r) / w * FOV * 450 + V.c.sh[0]).toFixed(1)}px,${(450 - dot(d, V.u) / w * FOV * 450 + V.c.sh[1]).toFixed(1)}px)`; } }
+let last = now();
+function frame() {
+  requestAnimationFrame(frame); if (!scene) return; const t = now(), dt = Math.min(.04, t - last); last = t;
+  const n = pose(t, dt); if (scene.live && !reduce) scene.live(t - tS, dt); else if (scene === cache.ids) scene.live(t - tS, dt); stepLive(dt); shake *= Math.exp(-dt * 7);
+  data.set(out.subarray(0, n * F)); let N = n;
+  for (const b of live) { const j = N++ * F, k = C[b.c], s = b.s * b.sc; data[j] = b.p[0]; data[j + 1] = b.p[1]; data[j + 2] = b.p[2]; data[j + 3] = data[j + 4] = data[j + 5] = s; data[j + 6] = b.r[0]; data[j + 7] = b.r[1]; data[j + 8] = k[0]; data[j + 9] = k[1]; data[j + 10] = k[2]; data[j + 11] = b.glow; }
+  V = view(t); pin();
+  gl.bindBuffer(gl.ARRAY_BUFFER, ibuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, N * F);
+  gl.enable(gl.CULL_FACE); gl.bindVertexArray(vao); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(P2.p); gl.uniformMatrix4fv(P2.u.uLP, false, V.l); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, N);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, Hh); gl.clear(gl.DEPTH_BUFFER_BIT);
+  const w = clamp((t - wipe.t) / 1.15), bg = wipe.a.map((x, i) => mix(x, wipe.b[i], w));
+  gl.useProgram(P1.p); gl.uniformMatrix4fv(P1.u.uVP, false, V.m); gl.uniformMatrix4fv(P1.u.uLP, false, V.l); gl.uniform3fv(P1.u.uL, LD); gl.uniform3fv(P1.u.uEye, V.eye); gl.uniform3fv(P1.u.uBg, bg); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, N);
+  gl.disable(gl.CULL_FACE); gl.depthFunc(gl.LEQUAL); gl.bindVertexArray(qvao); gl.useProgram(P3.p); const u = P3.u;
+  gl.uniformMatrix4fv(u.uLP, false, V.l); gl.uniform3fv(u.uEye, V.eye); gl.uniform3fv(u.uF, V.f); gl.uniform3fv(u.uX, V.r); gl.uniform3fv(u.uY, V.u); gl.uniform3fv(u.uAt, V.at); gl.uniform4f(u.uK, V.ax / FOV, V.ay / FOV, V.sx, V.sy); gl.uniform3fv(u.c0, wipe.a); gl.uniform3fv(u.c1, wipe.b); gl.uniform3f(u.uW, wipe.o[0], wipe.o[1], w >= 1 ? 9999 : w ** 2.6 * 70); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+const stage = document.getElementById("stage");
+function flood(th, o, wait = 0) { stage.style.setProperty("--inkd", wait + "s"); wipe.a = wipe.b; wipe.b = TH[th].l; wipe.o = o; wipe.t = now(); stage.style.setProperty("--ink", TH[th].ink); }
+
+/* ============ SLIDES ============ */
+const slides = [...document.querySelectorAll(".slide")], bar = document.getElementById("bar"), hint = document.getElementById("hint"), page = document.getElementById("page"), facts = [...document.querySelectorAll(".fact")];
+const BEFORE = 2; // no page number on the cover and the outline
+document.querySelectorAll(".t").forEach((h) => {
+  const txt = h.textContent; h.setAttribute("aria-label", txt); h.textContent = ""; let k = 0; const L = txt.length;
+  txt.split(" ").forEach((w, i) => { if (i) h.append(" "); const s = document.createElement("span"); s.className = "w"; s.setAttribute("aria-hidden", "true"); [...w].forEach((ch) => { const c = document.createElement("span"); c.className = "c"; c.textContent = ch; c.style.setProperty("--r", rr(-28, 28).toFixed(0) + "deg"); c.style.setProperty("--d", (.35 * k++ / L + rnd() * .16).toFixed(2) + "s"); s.append(c); }); h.append(s); });
+});
+let cur = -1, busy = 0, queued = 0, cyc = 0, showT = 0;
+function count(el) {
+  const to = +el.dataset.n, f = (n) => n.toLocaleString("en-US"); if (reduce) return; const me = cur;
+  const a = performance.now() + (+el.dataset.wait || 900), d = +el.dataset.dur || 1300; el.textContent = "0"; const go = (t) => { if (me !== cur) { el.textContent = f(to); return; } const k = clamp((t - a) / d); el.textContent = f(Math.round(to * (1 - (1 - k) ** 2))); if (k < 1) requestAnimationFrame(go); }; requestAnimationFrame(go);
+}
+function go(n) {
+  n = clamp(n, 0, DECK.length - 1); if (n === cur) return;
+  const d = DECK[n], old = cur, first = old < 0; cur = n; busy = Date.now() + 1100;
+  if (!first) slides[old].classList.remove("on"); clearInterval(cyc); clearTimeout(showT);
+  live.forEach((b) => { b.die = 1; b.rest = null; b.f = null; }); H = new Map(); shake = 0;
+  cA = first ? { ...d.cam, d: d.cam.d * 1.5, yaw: d.cam.yaw - .9 } : cNow || d.cam; cB = d.cam; tC = now(); piv = d.cam.t;
+  if (gl) morph(built(d.s, S[d.s].vars ? 0 : undefined), first ? 0 : d.kind, 1.7);
+  if (first) { from.set(baseA); for (let i = 0; i < K; i++) { from[i * F] *= 2.5; from[i * F + 1] = -2 - rnd() * 3; from[i * F + 2] *= 2.5; } wipe.a = wipe.b = TH[d.th].l; stage.style.setProperty("--ink", TH[d.th].ink); } else flood(d.th, d.from);
+  showT = setTimeout(() => { slides[n].classList.add("on"); slides[n].querySelectorAll("[data-n]").forEach(count); }, first ? 250 : 620);
+  bar.style.setProperty("--p", n / (DECK.length - 1)); const num = n >= BEFORE; bar.classList.toggle("num", num); page.classList.toggle("num", num); if (num) page.textContent = `${n - BEFORE + 1} / ${DECK.length - BEFORE}`; if (n) hint.style.opacity = 0;
+  if (S[d.s].vars) { let i = 0; const mark = () => facts.forEach((e, j) => e.classList.toggle("now", j === i)); mark(); cyc = setInterval(() => { i = (i + 1) % facts.length; mark(); if (gl) morph(built(d.s, i), [2, 1, 5, 0, 3][i], 1.35); }, S[d.s].gap * 1000); }
+  try { history.replaceState(null, "", "#" + (n + 1)); } catch (e) { }
+}
+// A key pressed during a transition is kept and played right after it
+function step(d) { const wait = busy - Date.now(); if (wait <= 0) return go(cur + d); if (queued) return; queued = setTimeout(() => { queued = 0; go(cur + d); }, wait); }
+const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key;
+  if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(k)) { e.preventDefault(); step(1); }
+  else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(k)) { e.preventDefault(); step(-1); }
+  else if (k === "Home") go(0); else if (k === "End") go(DECK.length - 1); else if (k.toLowerCase() === "f") full();
+});
+addEventListener("click", (e) => step(e.clientX < innerWidth * .25 ? -1 : 1));
+go((parseInt(location.hash.slice(1)) || 1) - 1);
+if (gl) frame();
+// Build the other scenes while nothing happens, so every transition is smooth
+const todo = DECK.map((d) => d.s).flatMap((s) => (S[s].vars ? S[s].vars.map((_, i) => [s, i]) : [[s]])); (function prep() { const k = todo.shift(); if (!k || !gl) return; built(...k); setTimeout(prep, 90); })();
+</script>
+</body>
+</html>

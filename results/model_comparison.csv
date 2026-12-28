@@ -1,0 +1,8 @@
+Model,Accuracy,Precision,Recall,F1,FalsePosRate,CV_Recall,Detect_ms
+KNN,1.0,1.0,1.0,1.0,0.0,1.0,0.034
+Decision Tree,1.0,1.0,1.0,1.0,0.0,0.9946,0.0
+Random Forest,1.0,1.0,1.0,1.0,0.0,0.9946,0.0519
+XGBoost,1.0,1.0,1.0,1.0,0.0,0.9892,0.0
+SVM,1.0,1.0,1.0,1.0,0.0,1.0,0.0186
+Logistic Regression,1.0,1.0,1.0,1.0,0.0,1.0,0.0056
+Naive Bayes,1.0,1.0,1.0,1.0,0.0,1.0,0.0

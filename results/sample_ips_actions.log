@@ -1,0 +1,4 @@
+00:50:49  firewall ready (IDPS chain), SYN cookies ON
+00:51:04  BLOCKED 127.0.0.66 (DROP) - 6975 pkt/s, syn=2817
+00:51:29  auto-unblocked 127.0.0.66 after 25s
+00:51:49  firewall cleaned up (all IDPS rules removed)
