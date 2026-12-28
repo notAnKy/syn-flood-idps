@@ -656,6 +656,16 @@ function flood(th, o, wait = 0) { stage.style.setProperty("--inkd", wait + "s");
 /* ============ SLIDES ============ */
 const slides = [...document.querySelectorAll(".slide")], bar = document.getElementById("bar"), hint = document.getElementById("hint"), page = document.getElementById("page"), facts = [...document.querySelectorAll(".fact")];
 const BEFORE = 2; // no page number on the cover and the outline
+// The slides are designed with Bahnschrift (Windows). Other systems use a wider font, so shrink the text to the same width.
+{
+  const probe = document.createElement("span"); probe.textContent = "Stopping DoS attacks with machine learning 1,726"; document.body.append(probe);
+  const ratio = (c) => { probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font-family:var(--font);font-size:100px;font-weight:${c.fontWeight};font-stretch:${c.fontStretch}`; return Math.min(1, (parseFloat(c.fontStretch) < 90 ? 1925 : 2207) / probe.offsetWidth); };
+  [...document.querySelectorAll("#stage :is(h1,h2,p,b,.big,.lab span,.fact span,.names,.small,#page,#hint)")].filter((e) => !e.closest("#term"))
+    .map((e) => { const c = getComputedStyle(e); return [e, parseFloat(c.fontSize), ratio(c)]; })
+    .forEach(([e, size, k]) => { if (k < .98) e.style.fontSize = (size * k).toFixed(1) + "px"; });
+  probe.remove();
+}
+
 document.querySelectorAll(".t").forEach((h) => {
   const txt = h.textContent; h.setAttribute("aria-label", txt); h.textContent = ""; let k = 0; const L = txt.length;
   txt.split(" ").forEach((w, i) => { if (i) h.append(" "); const s = document.createElement("span"); s.className = "w"; s.setAttribute("aria-hidden", "true"); [...w].forEach((ch) => { const c = document.createElement("span"); c.className = "c"; c.textContent = ch; c.style.setProperty("--r", rr(-28, 28).toFixed(0) + "deg"); c.style.setProperty("--d", (.35 * k++ / L + rnd() * .16).toFixed(2) + "s"); s.append(c); }); h.append(s); });
@@ -692,6 +702,14 @@ go((parseInt(location.hash.slice(1)) || 1) - 1);
 if (gl) frame();
 // Build the other scenes while nothing happens, so every transition is smooth
 const todo = DECK.map((d) => d.s).flatMap((s) => (S[s].vars ? S[s].vars.map((_, i) => [s, i]) : [[s]])); (function prep() { const k = todo.shift(); if (!k || !gl) return; built(...k); setTimeout(prep, 90); })();
+</script>
+<script>
+// Anonymous visitor counts, only on the online version
+if (location.hostname.endsWith(".vercel.app")) {
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
+  for (const n of ["insights", "speed-insights"]) { const e = document.createElement("script"); e.defer = true; e.src = `/_vercel/${n}/script.js`; document.head.append(e); }
+}
 </script>
 </body>
 </html>

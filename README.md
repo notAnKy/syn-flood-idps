@@ -10,7 +10,7 @@ I recorded my own traffic, compared 7 models, then put the chosen one in a live 
 
 ## Presentation
 
-The project in 12 animated 3D slides: download [presentation/index.html](presentation/index.html) and open it in a browser. Arrow keys to move, F for full screen.
+**[View the presentation](https://syn-flood-idps-presentation.vercel.app)**: the project in 12 animated 3D slides. Arrow keys to move, F for full screen. It also works offline: download [presentation/index.html](presentation/index.html) and open it in a browser.
 
 ## How it works
 
